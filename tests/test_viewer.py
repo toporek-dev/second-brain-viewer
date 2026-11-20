@@ -3198,5 +3198,54 @@ class UnicodeFormHistoryTests(unittest.TestCase):
         self.assertIn('p.normalize("NFC") === activeTab.normalize("NFC")', js)
 
 
+class DailyNoteTest(unittest.TestCase):
+    """tools/daily-note.py: --vault PATH or the current directory, template placeholders filled in."""
+    SCRIPT = ROOT / "tools" / "daily-note.py"
+    TEMPLATE = '---\ntitle: "Notatka dzienna {{date:YYYY-MM-DD}}"\ndate: {{date:YYYY-MM-DD}}\n---\n# {{date:dddd, D MMMM YYYY}}\n'
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.vault = Path(self.tmp.name) / "vault"
+        (self.vault / "90-meta" / "Szablony").mkdir(parents=True)
+        (self.vault / "90-meta" / "Szablony" / "Daily.md").write_text(self.TEMPLATE, encoding="utf-8")
+        self.today = __import__("datetime").date.today().isoformat()
+        self.note = self.vault / "01-daily" / f"{self.today}.md"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_script(self, *args, cwd=None):
+        return subprocess.run([sys.executable, str(self.SCRIPT), *args], capture_output=True, text=True,
+                              cwd=cwd or self.tmp.name)
+
+    def test_vault_flag_creates_note_outside_cwd(self):
+        r = self.run_script("--vault", str(self.vault))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        text = self.note.read_text(encoding="utf-8")
+        self.assertIn(f"date: {self.today}", text)
+        self.assertNotIn("{{date", text)
+
+    def test_defaults_to_cwd(self):
+        r = self.run_script(cwd=self.vault)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(self.note.exists())
+
+    def test_existing_note_is_not_overwritten(self):
+        self.note.parent.mkdir()
+        self.note.write_text("keep", encoding="utf-8")
+        r = self.run_script("--vault", str(self.vault))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Already exists", r.stdout)
+        self.assertEqual(self.note.read_text(encoding="utf-8"), "keep")
+
+    def test_missing_vault_or_template_fails(self):
+        self.assertEqual(self.run_script("--vault", str(Path(self.tmp.name) / "nope")).returncode, 1)
+        empty = Path(self.tmp.name) / "empty"
+        empty.mkdir()
+        r = self.run_script("--vault", str(empty))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("Template not found", r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

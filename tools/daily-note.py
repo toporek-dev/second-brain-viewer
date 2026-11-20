@@ -1,37 +1,61 @@
 #!/usr/bin/env python3
-"""Creates today's daily note from template if it doesn't already exist."""
+"""Creates today's daily note from template if it doesn't already exist.
 
+    python3 daily-note.py [--vault PATH]
+
+The vault defaults to the current directory. The note goes to 01-daily/YYYY-MM-DD.md,
+built from 90-meta/Szablony/Daily.md with the {{date:...}} placeholders filled in.
+"""
+
+import argparse
 import sys
 from datetime import date
 from pathlib import Path
 
-VAULT = Path.cwd()
-DAILY_DIR = VAULT / "01-daily"
-TEMPLATE = VAULT / "90-meta" / "Szablony" / "Daily.md"
+DAY_PL = ["Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota", "Niedziela"]
+MONTH_PL = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca",
+            "lipca", "sierpnia", "września", "października", "listopada", "grudnia"]
 
-def main() -> int:
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Create today's daily note from the vault template.")
+    parser.add_argument("--vault", type=Path, default=Path.cwd(),
+                        help="vault root (default: current directory)")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    vault = args.vault.expanduser().resolve()
+    if not vault.is_dir():
+        print(f"Vault not found: {vault}", file=sys.stderr)
+        return 1
+
+    daily_dir = vault / "01-daily"
+    template = vault / "90-meta" / "Szablony" / "Daily.md"
+
     today = date.today()
-    filename = f"{today.isoformat()}.md"
-    target = DAILY_DIR / filename
+    target = daily_dir / f"{today.isoformat()}.md"
 
     if target.exists():
-        print(f"Already exists: {target.relative_to(VAULT)}")
+        print(f"Already exists: {target.relative_to(vault)}")
         return 0
 
-    template_text = TEMPLATE.read_text(encoding="utf-8")
+    if not template.is_file():
+        print(f"Template not found: {template.relative_to(vault)}", file=sys.stderr)
+        return 1
 
-    day_pl = ["Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota", "Niedziela"]
-    month_pl = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca",
-                "lipca", "sierpnia", "września", "października", "listopada", "grudnia"]
+    date_long = f"{DAY_PL[today.weekday()]}, {today.day} {MONTH_PL[today.month - 1]} {today.year}"
 
-    date_long = f"{day_pl[today.weekday()]}, {today.day} {month_pl[today.month - 1]} {today.year}"
-
-    content = template_text.replace("{{date:YYYY-MM-DD}}", today.isoformat())
+    content = template.read_text(encoding="utf-8")
+    content = content.replace("{{date:YYYY-MM-DD}}", today.isoformat())
     content = content.replace("{{date:dddd, D MMMM YYYY}}", date_long)
 
+    daily_dir.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
-    print(f"Created: {target.relative_to(VAULT)}")
+    print(f"Created: {target.relative_to(vault)}")
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())
