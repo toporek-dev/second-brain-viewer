@@ -3,11 +3,13 @@
 
     python3 daily-note.py [--vault PATH]
 
-The vault defaults to the current directory. The note goes to 01-daily/YYYY-MM-DD.md,
-built from 90-meta/Szablony/Daily.md with the {{date:...}} placeholders filled in.
+The vault defaults to the current directory. The note goes to 01-daily/YYYY-MM-DD.md, or to
+01-daily/YYYY/YYYY-MM-DD.md when the vault keeps daily notes in year folders (any
+01-daily/<4 digits>/ folder exists), built from 90-meta/Szablony/Daily.md with the {{date:...}} placeholders filled in.
 """
 
 import argparse
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -15,6 +17,13 @@ from pathlib import Path
 DAY_PL = ["Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota", "Niedziela"]
 MONTH_PL = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca",
             "lipca", "sierpnia", "września", "października", "listopada", "grudnia"]
+
+
+def daily_folder(daily_dir: Path, day: date) -> Path:
+    """Year folder when the vault already uses them (01-daily/2026/), else 01-daily itself."""
+    if daily_dir.is_dir() and any(p.is_dir() and re.fullmatch(r"\d{4}", p.name) for p in daily_dir.iterdir()):
+        return daily_dir / str(day.year)
+    return daily_dir
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -35,6 +44,7 @@ def main(argv: list[str] | None = None) -> int:
     template = vault / "90-meta" / "Szablony" / "Daily.md"
 
     today = date.today()
+    daily_dir = daily_folder(daily_dir, today)
     target = daily_dir / f"{today.isoformat()}.md"
 
     if target.exists():

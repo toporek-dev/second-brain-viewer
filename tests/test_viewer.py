@@ -3230,6 +3230,13 @@ class DailyNoteTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(self.note.exists())
 
+    def test_year_folders_are_used_when_present(self):
+        (self.vault / "01-daily" / "2020").mkdir(parents=True)
+        r = self.run_script("--vault", str(self.vault))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue((self.vault / "01-daily" / self.today[:4] / f"{self.today}.md").exists())
+        self.assertFalse(self.note.exists())
+
     def test_existing_note_is_not_overwritten(self):
         self.note.parent.mkdir()
         self.note.write_text("keep", encoding="utf-8")
