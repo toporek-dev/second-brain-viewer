@@ -83,6 +83,22 @@ python3 tools/vault-lint.py --vault PATH     # broken links, frontmatter problem
 python3 tools/daily-note.py --vault PATH     # create today's daily note from 90-meta/Szablony/Daily.md
 ```
 
+```bash
+python3 tools/kb-tree.py check --vault PATH  # tree: every note linked up to Home, hubs list their notes
+python3 tools/kb-tree.py fix --vault PATH    # safe tree fixes, dry run; add --apply to write
+```
+
+## Agent skills
+
+Skills for Claude Code, Codex and Antigravity that maintain a vault: daily briefing, add a 1:1 note, consistency check,
+tree structure and linkage checks and fixes. One copy of each skill, installed into the vault for every agent:
+
+```bash
+python3 tools/install-agent-skills.py --vault PATH
+```
+
+See [agents/README.md](agents/README.md).
+
 ## Security in short
 
 The server listens on `127.0.0.1` only and has no login. `--host 0.0.0.0` exposes the whole vault to your network.
@@ -94,6 +110,7 @@ An `--export` file contains the full text of every note.
 - [docs/reference.md](docs/reference.md) — every feature, config key and security detail
 - [docs/note-linking.md](docs/note-linking.md) — which links become graph lines and backlinks
 - [docs/plugins.md](docs/plugins.md) — writing plug-ins
+- [agents/README.md](agents/README.md) — agent skills for maintaining a vault
 
 Tests: `python3 -m unittest discover tests`. Requires Python 3.10+.
 

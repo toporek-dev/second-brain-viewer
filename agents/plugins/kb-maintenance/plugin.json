@@ -1,0 +1,12 @@
+{
+  "name": "kb-maintenance",
+  "description": "Daily briefing, 1:1 notes, and consistency and tree checks for a second-brain vault",
+  "skills": [
+    "daily-briefing",
+    "consistency-check",
+    "add-1on1",
+    "tree-check",
+    "link-check",
+    "link-fix"
+  ]
+}
