@@ -99,4 +99,4 @@ Tests: `python3 -m unittest discover tests`. Requires Python 3.10+.
 
 ## License
 
-[MIT](LICENSE). The vendored libraries in `vendor/` keep their own MIT licences (see [vendor/README.md](vendor/README.md)).
+[MIT](LICENSE). The vendored libraries in `vendor/` keep their own licences, MIT and, inside the force-graph bundle, ISC/BSD (see [vendor/README.md](vendor/README.md)).
