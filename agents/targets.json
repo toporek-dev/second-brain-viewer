@@ -1,0 +1,5 @@
+{
+  "claude": {"skills_dir": ".claude/skills", "note": "Claude Code project skills"},
+  "codex":  {"skills_dir": ".agents/skills", "note": "OpenAI Codex repo-level skills"},
+  "agy":    {"skills_dir": ".agent/skills",  "note": "Google Antigravity workspace skills"}
+}
