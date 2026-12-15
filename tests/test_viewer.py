@@ -3256,3 +3256,69 @@ class DailyNoteTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InitScaffoldTests(unittest.TestCase):
+    """--init on an empty (or missing) folder lays out a new vault; on an existing vault it only writes config."""
+    FOLDERS = ["00-inbox", "01-daily", "10-knowledge", "20-projects", "30-learning", "90-meta"]
+
+    def init(self, vault):
+        return subprocess.run([sys.executable, str(ROOT / "viewer.py"), "--vault", str(vault), "--init"],
+                              capture_output=True, text=True)
+
+    def test_empty_folder_gets_the_recommended_layout(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            r = self.init(root)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            for name in self.FOLDERS:
+                self.assertTrue((root / name).is_dir(), name)
+            home = (root / "Home.md").read_text(encoding="utf-8")
+            self.assertEqual(viewer.parse_frontmatter(home)["type"], "home")
+            daily = (root / "90-meta" / "Szablony" / "Daily.md").read_text(encoding="utf-8")
+            self.assertIn("{{date:YYYY-MM-DD}}", daily)
+            self.assertEqual(viewer.parse_frontmatter(daily)["type"], "daily")
+            cfg = json.loads((root / ".viewer.json").read_text(encoding="utf-8"))
+            self.assertEqual(cfg["folder_order"], self.FOLDERS)
+            self.assertEqual(cfg["link_deprioritise"], ["90-meta/Szablony"])
+            self.assertIn("Home.md", r.stdout)
+
+    def test_missing_folder_is_created(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "new" / "vault"
+            r = self.init(root)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue((root / "Home.md").is_file())
+            self.assertTrue((root / ".viewer.json").is_file())
+
+    def test_existing_vault_is_not_scaffolded(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "notes").mkdir()
+            (root / "notes" / "A.md").write_text("# A\n", encoding="utf-8")
+            r = self.init(root)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(sorted(p.name for p in root.iterdir()), [".gitignore", ".viewer.json", "notes"])
+
+    def test_empty_folders_survive_git(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.init(root)
+            for name in ["00-inbox", "01-daily", "10-knowledge", "20-projects", "30-learning"]:
+                self.assertTrue((root / name / ".gitkeep").is_file(), name)
+
+    def test_scaffold_is_lint_clean_and_daily_note_works(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.init(root)
+            lint = subprocess.run([sys.executable, str(ROOT / "tools" / "vault-lint.py"), "--vault", str(root)],
+                                  capture_output=True, text=True)
+            self.assertEqual(lint.returncode, 0, lint.stdout + lint.stderr)
+            daily = subprocess.run([sys.executable, str(ROOT / "tools" / "daily-note.py"), "--vault", str(root)],
+                                   capture_output=True, text=True)
+            self.assertEqual(daily.returncode, 0, daily.stderr)
+            made = list((root / "01-daily").glob("*.md"))
+            self.assertEqual(len(made), 1)
+            self.assertNotIn("{{", made[0].read_text(encoding="utf-8"))
+            viewer.init_config(root)
+            self.assertEqual(viewer.scan_vault()["home"], "Home.md")

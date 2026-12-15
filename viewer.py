@@ -7,8 +7,8 @@ Usage:
     python3 viewer.py --serve                # local viewer at http://localhost:5001
     python3 viewer.py --vault PATH --serve   # point at a specific vault
     python3 viewer.py --serve --port 8080
-    python3 viewer.py --init                 # scaffold .viewer.json + .gitignore
-    python3 viewer.py --vault PATH --init    # same for a specific vault
+    python3 viewer.py --init                 # write .viewer.json + .gitignore (empty folder: new vault layout too)
+    python3 viewer.py --vault PATH --init    # same for a specific vault (created if missing)
     python3 viewer.py --serve --offline      # vendored libs, no chat, strict CSP
     python3 viewer.py --serve --no-plugins   # ignore the vault's "plugins" config (untrusted vault)
     python3 viewer.py --export OUT.html      # one self-contained file (contains all notes!)
@@ -282,11 +282,85 @@ def generate_viewer_config(vault_path: Path) -> dict:
     }
 
 
+SCAFFOLD_FOLDERS = ["00-inbox", "01-daily", "10-knowledge", "20-projects", "30-learning", "90-meta"]
+SCAFFOLD_TEMPLATES = "90-meta/Szablony"
+
+SCAFFOLD_HOME = """---
+type: home
+---
+# Home
+
+Start here. Folders:
+
+- `00-inbox/` — quick captures, sort them later
+- `01-daily/` — one note per day (`python3 tools/daily-note.py --vault .`)
+- `10-knowledge/` — what you know: concepts, how-tos, references
+- `20-projects/` — work with a goal and an end
+- `30-learning/` — courses, books, talks
+- `90-meta/` — templates and notes about the vault itself
+
+Link notes with `[[Note name]]`.
+"""
+
+SCAFFOLD_DAILY = """---
+type: daily
+date: {{date:YYYY-MM-DD}}
+---
+# {{date:dddd, D MMMM YYYY}}
+
+## Tasks
+
+- [ ]
+
+## Notes
+
+"""
+
+
+def has_notes(vault: Path) -> bool:
+    """True if any .md file exists under vault, outside hidden folders such as .git or .obsidian."""
+    if not vault.is_dir():
+        return False
+    for p in vault.rglob("*.md"):
+        if not any(part.startswith(".") for part in p.relative_to(vault).parts):
+            return True
+    return False
+
+
+def scaffold_vault(vault: Path) -> list:
+    """Lay out the recommended folders, Home.md and the daily-note template. Never overwrites a file."""
+    made = []
+    for name in SCAFFOLD_FOLDERS:
+        (vault / name).mkdir(parents=True, exist_ok=True)
+    templates = vault / SCAFFOLD_TEMPLATES
+    templates.mkdir(parents=True, exist_ok=True)
+    for path, text in ((vault / "Home.md", SCAFFOLD_HOME), (templates / "Daily.md", SCAFFOLD_DAILY)):
+        if not path.exists():
+            path.write_text(text, encoding="utf-8")
+            made.append(path)
+    for name in SCAFFOLD_FOLDERS:                  # git drops empty folders
+        folder = vault / name
+        if not any(folder.iterdir()):
+            (folder / ".gitkeep").touch()
+    return made
+
+
 def init_vault(vault_path: Path) -> None:
-    """Write .viewer.json and, if missing, .gitignore to vault_path."""
+    """Write .viewer.json and, if missing, .gitignore to vault_path.
+
+    An empty or missing folder first gets the recommended layout (scaffold_vault); a folder that already
+    holds notes is left as it is."""
     vault = vault_path.resolve()
+    scaffolded = not has_notes(vault)
+    if scaffolded:
+        vault.mkdir(parents=True, exist_ok=True)
+        for path in scaffold_vault(vault):
+            print(f"✓ Created {path.relative_to(vault)}")
+        print(f"✓ Created folders {', '.join(SCAFFOLD_FOLDERS)}")
     cfg_path = vault / ".viewer.json"
     cfg = generate_viewer_config(vault)
+    if scaffolded:
+        cfg["link_deprioritise"] = [SCAFFOLD_TEMPLATES]   # [[Daily]] should not open the template
     cfg_path.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"✓ Wrote {cfg_path}")
 
