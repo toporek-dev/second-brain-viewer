@@ -16,6 +16,7 @@ Usage:
 
 import base64
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -3577,7 +3578,16 @@ class VaultHandler(BaseHTTPRequestHandler):
     def _host_ok(self) -> bool:
         """Reject DNS-rebinding: Host must be localhost:<port> or 127.0.0.1:<port>."""
         host = (self.headers.get("Host") or "").strip().lower()
-        return host in getattr(self.server, "allowed_hosts", set())
+        if host in getattr(self.server, "allowed_hosts", set()):
+            return True
+        if getattr(self.server, "allow_ip_hosts", False):
+            name, _, prt = host.rpartition(":")
+            try:
+                ipaddress.IPv4Address(name)
+            except ValueError:
+                return False
+            return prt == str(self.server.server_address[1])
+        return False
 
     def _guard(self) -> bool:
         if not self._host_ok():
@@ -3957,18 +3967,30 @@ def export_html(out_path: Path) -> None:
           "Share it only with people who may read all of it.", file=sys.stderr)
 
 
-def make_server(port: int = 5001) -> ThreadingHTTPServer:
-    """Bind to loopback only and remember which Host headers are acceptable."""
-    server = ThreadingHTTPServer((BIND_HOST, port), VaultHandler)
+def make_server(port: int = 5001, host: str | None = None) -> ThreadingHTTPServer:
+    """Bind to loopback (or an explicit --host) and remember which Host headers are acceptable.
+
+    Non-loopback hosts are opt-in. A specific address is accepted as a Host header; 0.0.0.0 accepts
+    any IPv4 literal (never a hostname, so DNS-rebinding stays blocked)."""
+    server = ThreadingHTTPServer((host or BIND_HOST, port), VaultHandler)
     real = server.server_address[1]
     server.allowed_hosts = {f"localhost:{real}", f"127.0.0.1:{real}"}
+    server.allow_ip_hosts = False
+    if host:
+        if host == "0.0.0.0":
+            server.allow_ip_hosts = True
+        else:
+            server.allowed_hosts.add(f"{host.lower()}:{real}")
     return server
 
 
-def serve(port: int = 5001) -> None:
-    server = make_server(port)
+def serve(port: int = 5001, host: str | None = None) -> None:
+    server = make_server(port, host)
     url = f"http://localhost:{server.server_address[1]}"
     print(f"✓ Vault viewer → {url}  (Ctrl+C to stop)")
+    if host and host not in ("127.0.0.1", "localhost"):
+        print(f"⚠ Listening on {host}:{server.server_address[1]} — anyone on your network can read the whole vault "
+              "(no authentication).", file=sys.stderr)
     webbrowser.open(url)
     try:
         server.serve_forever()
@@ -4016,7 +4038,8 @@ def main() -> None:
         port = 5001
         if "--port" in args:
             port = int(args[args.index("--port") + 1])
-        serve(port)
+        host = args[args.index("--host") + 1] if "--host" in args else None
+        serve(port, host)
     elif "--dry-run" in args:
         print(build_index())
     else:
