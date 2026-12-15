@@ -96,3 +96,7 @@ An `--export` file contains the full text of every note.
 - [docs/plugins.md](docs/plugins.md) — writing plug-ins
 
 Tests: `python3 -m unittest discover tests`. Requires Python 3.10+.
+
+## License
+
+[MIT](LICENSE). The vendored libraries in `vendor/` keep their own MIT licences (see [vendor/README.md](vendor/README.md)).
